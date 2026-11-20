@@ -1,0 +1,48 @@
+name: Supabase activity check
+
+on:
+  schedule:
+    # Run twice daily. GitHub may delay scheduled runs during high load.
+    - cron: "23 */12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  supabase-read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Authenticate and perform a read-only database request
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_MONITOR_EMAIL: ${{ secrets.SUPABASE_MONITOR_EMAIL }}
+          SUPABASE_MONITOR_PASSWORD: ${{ secrets.SUPABASE_MONITOR_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          : "${SUPABASE_URL:?Add the SUPABASE_URL repository secret}"
+          : "${SUPABASE_ANON_KEY:?Add the SUPABASE_ANON_KEY repository secret}"
+          : "${SUPABASE_MONITOR_EMAIL:?Add the SUPABASE_MONITOR_EMAIL repository secret}"
+          : "${SUPABASE_MONITOR_PASSWORD:?Add the SUPABASE_MONITOR_PASSWORD repository secret}"
+
+          base_url="${SUPABASE_URL%/}"
+
+          auth_response="$(curl --silent --show-error --fail \
+            --request POST "${base_url}/auth/v1/token?grant_type=password" \
+            --header "apikey: ${SUPABASE_ANON_KEY}" \
+            --header "Content-Type: application/json" \
+            --data "$(jq -n \
+              --arg email "$SUPABASE_MONITOR_EMAIL" \
+              --arg password "$SUPABASE_MONITOR_PASSWORD" \
+              '{email: $email, password: $password}')")"
+
+          access_token="$(printf '%s' "$auth_response" | jq -er '.access_token')"
+
+          curl --silent --show-error --fail --output /dev/null \
+            --write-out "Supabase detections read returned HTTP %{http_code}\n" \
+            "${base_url}/rest/v1/detections?select=id&limit=1" \
+            --header "apikey: ${SUPABASE_ANON_KEY}" \
+            --header "Authorization: Bearer ${access_token}"
