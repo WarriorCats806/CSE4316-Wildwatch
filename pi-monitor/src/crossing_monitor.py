@@ -67,6 +67,7 @@ from snapshot import Snapshot, make_snapshot
 from tracker import IoUTracker, Track
 from warnings_logic import WarningEngine
 from zones import box_in_zone, box_overlaps_zone
+from dashboard_stream import LiveCameraStream
 
 OUTPUT_DIR = PROJECT_ROOT / "videos" / "output"
 WINDOW_TITLE = "Wildlife Crossing - Monitor"
@@ -192,6 +193,31 @@ def crossing_payload(record: dict, *, device_id: str, live: bool, image: Snapsho
     return payload
 
 
+def detection_payload(record: dict, *, device_id: str, live: bool, image: Snapshot | None = None) -> dict:
+    """One confirmed animal track for the dashboard history, with an optional privacy-filtered snapshot."""
+    payload = {
+        "event_type": "detection",
+        "detected_at": record["detected_at"],
+        "animal_class": record["animal_class"],
+        "confidence": record["confidence"],
+        "location_label": record["location_label"],
+        "warning_triggered": False,
+        "warning_triggered_at": None,
+        "warning_lead_s": None,
+        "track_id": record["track_id"],
+        "run_id": record.get("run_id"),
+        "device_id": device_id,
+        "source_live": live,
+        "image_url": None,
+        "notes": record["notes"],
+        "status": "new",
+    }
+    if image is not None:
+        payload["image_jpeg_base64"] = base64.b64encode(image.jpeg).decode("ascii")
+        payload["image_width"], payload["image_height"] = image.width, image.height
+    return payload
+
+
 def process_video(video_path: Path, settings: Settings, detect: DetectFn, **kwargs) -> RunSummary:
     """Run the full pipeline on one recorded video. ``detect`` maps a BGR frame to detections."""
     with VideoFileSource(video_path) as source:
@@ -211,6 +237,7 @@ def process_source(
     clock: Clock = time.monotonic,
     outbox: Outbox | None = None,
     device_id: str = "",
+    frame_publisher: Callable[[np.ndarray], None] | None = None,
 ) -> RunSummary:
     """Run the full pipeline on an open frame source (see ``frame_source``).
 
@@ -310,8 +337,16 @@ def process_source(
 
                 update = tracker.update(detections, frame_index, video_time)
                 for track in update.started:
-                    log.track_started(snapshot(track), frame_index=frame_index, video_time=video_time,
-                                      first_seen_frame=track.first_seen_frame)
+                    record = log.track_started(snapshot(track), frame_index=frame_index, video_time=video_time,
+                                               first_seen_frame=track.first_seen_frame)
+                    if outbox is not None:
+                        try:
+                            image = make_snapshot(frame, track.box, privacy_boxes)
+                        except (ValueError, RuntimeError):
+                            image = None
+                        record["run_id"] = log.run_id
+                        outbox.add("detection", detection_payload(record, device_id=device_id, live=live, image=image))
+                        queued += 1
 
                 # Warning (red box): any part of the box overlaps the warning zone, so it starts
                 # before the animal reaches the road and lasts until it has fully left it.
@@ -363,6 +398,8 @@ def process_source(
                     video_time=video_time,
                     live=live,
                 )
+                if frame_publisher is not None and live:
+                    frame_publisher(frame)
                 if output is not None:
                     output.write(frame)
                 if display:
@@ -525,10 +562,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--save-video", action="store_true",
                         help="Live camera only: also save the annotated video (video files are always saved).")
     parser.add_argument("--queue", action=argparse.BooleanOptionalAction, default=None,
-                        help="Add crossings to the dashboard upload queue (default: on for a camera, "
+                        help="Add detections and crossings to the dashboard upload queue (default: on for a camera, "
                              "off for a video file, so test footage stays out of the statistics).")
     parser.add_argument("--upload", action=argparse.BooleanOptionalAction, default=None,
-                        help="Send queued crossings to the dashboard during the run (background uploader, "
+                        help="Send queued detections and crossings to the dashboard during the run (background uploader, "
                              "every 15 s, settings from .env.device). Default: on whenever the queue is on "
                              "and .env.device exists.")
     parser.add_argument("--outbox", type=Path, default=OUTBOX_PATH,
@@ -565,9 +602,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             if hasattr(detect, "close"):
                 cleanup.callback(detect.close)
             source = cleanup.enter_context(open_source(spec, args.camera_size, args.camera_fps))
+            camera_stream = None
+            if spec.kind == "picamera":
+                camera_stream = LiveCameraStream()
+                camera_stream.start()
+                cleanup.callback(camera_stream.stop)
             use_queue = source.info.live if args.queue is None else args.queue
             outbox_path = args.outbox if args.outbox.is_absolute() else PROJECT_ROOT / args.outbox
             print(f"Input:    {source.info.description}")
+            if camera_stream is not None:
+                host, port = camera_stream.address
+                print(f"Dashboard camera: http://{host}:{port}/stream.mjpg")
             print(f"Settings: {config_path}")
             print(f"Device:   {device}")
             print(f"Upload queue: {outbox_path if use_queue else 'off (crossings are only logged)'}")
@@ -587,7 +632,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             try:
                 summary = process_source(source, settings, detect, display=not args.no_display,
                                          max_frames=args.max_frames, save_video=True if args.save_video else None,
-                                         outbox=outbox, device_id=args.device_id)
+                                         outbox=outbox, device_id=args.device_id,
+                                         frame_publisher=camera_stream.publish if camera_stream else None)
                 if uploader is not None:
                     uploader.stop()  # last pass first, so the summary below shows what was sent
                 queue_counts = outbox.counts() if outbox is not None else None

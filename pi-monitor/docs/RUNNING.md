@@ -68,6 +68,7 @@ python src/crossing_monitor.py picamera --no-display
   recording would fill the disk. Add `--save-video` to record one; it plays back at the
   measured processing rate.
 - `--camera-size 1280x720` (default) and `--camera-fps 30` (default) set what the camera is asked for.
+- A `picamera` run also publishes annotated frames at `http://127.0.0.1:8765/stream.mjpg` with a status endpoint at `/health`. This endpoint binds to loopback only, so open the hosted dashboard in a browser on the Pi itself. On **Overview**, click **Connect Pi camera** and allow the browser's loopback/local-network permission if prompted. Set `WILDLIFE_CAMERA_ALLOWED_ORIGIN` only if you use a different dashboard origin.
 - Picamera2 comes with Raspberry Pi OS. On the Pi, the Python environment must be created
   with `--system-site-packages` so it can see Picamera2; setup steps come with the Pi setup step.
 
@@ -103,11 +104,11 @@ every animal in a herd is its own track, so its own crossing. Each crossing is w
 event log as a `crossing` record, with `warning_lead_s`: how many seconds before the crossing
 that track's first warning fired (null if there was none).
 
-Crossings are also added to a local upload queue, `events/outbox.sqlite3`, for the dashboard.
+Confirmed animal detections and crossings are added to a local upload queue, `events/outbox.sqlite3`, for the dashboard.
 The queue is a SQLite file, so records survive Wi-Fi outages, crashes and power loss; uploaded
 records are marked, never deleted. `src/uploader.py` sends them (see below).
 
-- Camera runs queue crossings by default; video-file runs do not, so test footage stays out
+- Camera runs queue confirmed animal detections and crossings by default; video-file runs do not, so test footage stays out
   of the dashboard statistics. Override with `--queue` or `--no-queue`.
 - `--outbox <file>` uses a different queue file; `--device-id <name>` names this unit in
   queued records (default: the computer name, `raspberrypi` on the Pi).
@@ -115,7 +116,7 @@ records are marked, never deleted. `src/uploader.py` sends them (see below).
   `run_id`, `device_id`, `source_live` and `warning_lead_s`, and a UUID `id` so a retried
   upload cannot create a duplicate row.
 
-Each queued crossing also carries a **snapshot** (`src/snapshot.py`, PRD FR-13): a crop around
+Each queued detection and crossing also carries a **snapshot** (`src/snapshot.py`, PRD FR-13): a crop around
 the animal, with its box outlined, at most 480 px on its longest side (typically 15-40 KB JPEG).
 For privacy only the area around the animal is kept, and any person or vehicle inside the crop
 is blurred first: the model also reports people and vehicles for this purpose only; they are never
@@ -123,7 +124,7 @@ tracked, logged or counted. The dashboard shows the snapshot when a record is op
 
 The run summary prints the crossings per species and how many records the queue holds.
 
-## Uploading crossings to the dashboard
+## Uploading detections and crossings to the dashboard
 
 **Camera runs upload by themselves.** When the queue is on (the default for a camera) and
 `.env.device` exists, `crossing_monitor.py` starts the uploader in the background: crossings
@@ -165,8 +166,8 @@ in the Supabase SQL Editor:
 `insert into public.device_tokens (device_id, token_sha256) values ('<device id>', '<sha256 hex>');`
 To stop a device uploading, set `revoked_at = now()` on its row.
 
-The dashboard reloads its data every 15 seconds while its tab is open, so uploaded crossings
-appear without clicking Refresh.
+The dashboard reloads its data every 15 seconds while its tab is open, so uploaded detections
+and crossings appear without clicking Refresh.
 
 ## Zone preview (no detection)
 
@@ -247,7 +248,7 @@ In PowerShell, set the variable first: `$env:CHECK_MODEL = '1'`.
 | `src/warnings_logic.py` | Zone-triggered warning events and the warning-active state. |
 | `src/crossings.py` | Crossing counter: a track entering the road, once per track. |
 | `src/outbox.py` | SQLite upload queue for dashboard records (`events/outbox.sqlite3`). |
-| `src/uploader.py` | Sends queued crossings to the dashboard database (Supabase). |
-| `src/snapshot.py` | Privacy-safe crossing snapshot: crop, blur people/vehicles, JPEG. |
+| `src/uploader.py` | Sends queued detections and crossings to the dashboard database (Supabase). |
+| `src/snapshot.py` | Privacy-safe detection snapshot: crop, blur people/vehicles, JPEG. |
 | `src/event_log.py` | JSON Lines event writer. |
 | `src/overlay.py` | On-screen drawing. |

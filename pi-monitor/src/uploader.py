@@ -1,8 +1,8 @@
-"""Upload queued crossings to the dashboard database (Supabase), project step 5.
+"""Upload queued animal detections and crossings to the dashboard database (Supabase).
 
-Takes pending ``crossing`` records from the outbox (``events/outbox.sqlite3``) and sends them,
+Takes pending confirmed ``detection`` and ``crossing`` records from the outbox (``events/outbox.sqlite3``) and sends them,
 up to 50 (and about 1 MB) at a time, to the database function ``ingest_crossings``
-(dashboard/supabase/migrations/202611170001_add_crossing_ingest.sql). That function checks
+(supabase/migrations/202611170001_add_crossing_ingest.sql). That function checks
 this device's token and inserts the records; an id that is already there is never
 overwritten, so a retried upload cannot create a duplicate.
 
@@ -156,10 +156,10 @@ PostFn = Callable[[UploadConfig, Sequence[dict]], dict]
 def upload_once(outbox: Outbox, config: UploadConfig, post: PostFn = post_batch,
                 batch_size: int = BATCH_SIZE, max_batches: int = 20,
                 max_batch_bytes: int = MAX_BATCH_BYTES) -> UploadResult:
-    """Send pending crossings until the queue is empty, a batch fails, or ``max_batches`` is reached."""
+    """Send pending detections and crossings until empty, a batch fails, or the limit is reached."""
     result = UploadResult()
     for _ in range(max_batches):
-        batch = _limit_size(outbox.pending(limit=batch_size, kind="crossing"), max_batch_bytes)
+        batch = _limit_size(outbox.pending(limit=batch_size), max_batch_bytes)
         if not batch:
             break
         ids = [record.id for record in batch]
@@ -240,7 +240,7 @@ class BackgroundUploader:
         if self._thread.is_alive():
             self._thread.join(timeout)
             if self._thread.is_alive():
-                self._log("Uploader: still busy; unsent crossings stay queued for the next upload.")
+                self._log("Uploader: still busy; unsent records stay queued for the next upload.")
 
     def _run(self) -> None:
         try:
@@ -260,11 +260,11 @@ class BackgroundUploader:
                         return
                     self._stop.wait(self.interval)
         except Exception as error:  # noqa: BLE001 - e.g. the queue file cannot be opened
-            self._log(f"Uploader stopped: {error}; crossings stay queued for the next upload.")
+            self._log(f"Uploader stopped: {error}; records stay queued for the next upload.")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Upload queued crossings to the dashboard database.")
+    parser = argparse.ArgumentParser(description="Upload queued detections and crossings to the dashboard database.")
     parser.add_argument("--once", action="store_true", help="Run one upload pass and exit.")
     parser.add_argument("--interval", type=float, default=DEFAULT_INTERVAL,
                         help="Seconds between passes (default: %(default)s).")
@@ -280,7 +280,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"Error: {error}", file=sys.stderr)
         return 1
 
-    print(f"Uploading crossings from {args.outbox} as device '{config.device_id}' to {config.url}")
+    print(f"Uploading records from {args.outbox} as device '{config.device_id}' to {config.url}")
     if not args.once:
         print(f"Checking every {args.interval:g} s. Press Ctrl+C to stop.")
     try:

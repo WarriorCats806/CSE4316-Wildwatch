@@ -1,6 +1,6 @@
 # WildWatch Dashboard
 
-A shared wildlife crossing dashboard for the Team 11 project. The frontend is a React and TypeScript app, demo data is local and fictional, and authenticated team members can read shared records from Supabase. The AI Analysis tab runs NanoDetector on uploaded media or a captured browser-camera frame. An optional Raspberry Pi monitor runs NanoDetector on camera/video frames, tracks crossings, and uploads privacy-filtered crossing records. The app does not control physical warning lights.
+A shared wildlife crossing dashboard for the Team 11 project. The frontend is a React and TypeScript app, demo data is local and fictional, and authenticated team members can read shared records from Supabase. AI Analysis runs NanoDetector on uploaded media. The Raspberry Pi monitor owns the live camera, displays its annotated feed on Overview, tracks animals and crossings, and uploads detections to Supabase. The app does not control physical warning lights.
 
 ## Quick start
 
@@ -37,9 +37,9 @@ In a second terminal at the repository root, run `npm run dev`, open **AI analys
 
 This local test displays the predicted species, confidence, bounding boxes, device, and inference time or sampled video frames. It does not save uploaded media or predictions to Supabase. Configure `VITE_AI_SERVICE_URL` if the local inference service runs at a different URL. The adapter is selected by `WILDLIFE_MODEL=nanodetector`, allowing another model adapter to be added later without changing the dashboard response format.
 
-### Manual browser-camera analysis on a Raspberry Pi
+### Optional local media analysis on Raspberry Pi
 
-To run NanoDetector on the Pi itself, use 64-bit Raspberry Pi OS. Check that `uname -m` prints `aarch64`. The steps below install a project-managed Python 3.12 without replacing Raspberry Pi OS's system Python. Install the system prerequisites, clone the project, and set up the Python environment:
+For on-demand analysis of uploaded images and videos on the Pi itself, use 64-bit Raspberry Pi OS. Check that `uname -m` prints `aarch64`. The steps below install a project-managed Python 3.12 without replacing Raspberry Pi OS's system Python. Install the system prerequisites, clone the project, and set up the Python environment:
 
 ```bash
 sudo apt update
@@ -63,13 +63,13 @@ export WILDLIFE_ALLOWED_ORIGINS="https://main.d1wl0p3x5eowy5.amplifyapp.com"
 .venv312/bin/python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-Keep this terminal open. Open the hosted dashboard in a current browser on the same Pi and sign in. In **AI analysis**, choose **Open live camera** and grant camera permission. Choose **Capture frame**, then run NanoDetector to analyze the still image. The browser must expose the attached camera; if the preview does not start, check that the camera is enabled and appears to the browser. The first prediction downloads the model weights and pinned YOLOv5 source; CPU inference on a Pi can be slow. The dashboard preview is live, but inference is on-demand and does not continuously analyze or record video.
+The AI Analysis service is for uploaded images and videos. It does not open a browser camera. For live camera viewing and continuous detection, start the Pi monitor below; it is the only camera capture process.
 
 ### Continuous Raspberry Pi monitor
 
-The optional edge monitor is in [`pi-monitor/`](pi-monitor/README.md). It supports camera/video detection, animal tracking, crossing-zone events, local queueing, and token-authenticated Supabase uploads. Follow [`pi-monitor/docs/RUNNING.md`](pi-monitor/docs/RUNNING.md) for camera, video, Hailo, zones, and device-token setup. Its Supabase migrations are listed below.
+The edge monitor is in [`pi-monitor/`](pi-monitor/README.md). It supports camera/video detection, animal tracking, crossing-zone events, local queueing, and token-authenticated Supabase uploads. For live camera viewing, run it on the Pi and open the hosted dashboard in a browser on that same Pi. Overview connects to the monitor’s loopback-only annotated stream when you click **Connect Pi camera**. Follow [`pi-monitor/docs/RUNNING.md`](pi-monitor/docs/RUNNING.md) for setup. Its Supabase migrations are listed below.
 
-The Pi monitor and the browser-camera preview are separate workflows; stop one before opening the camera in the other. They also use separate Python environments: `ai-service/.venv312` is for the FastAPI image/video analysis endpoint (Python 3.12 and PyTorch 2.5.1); `pi-monitor/.venv` is for the continuous monitor (Raspberry Pi OS Python and the versions in `pi-monitor/requirements-pi.txt`, including PyTorch 2.14.1 for CPU inference and system Picamera2/Hailo packages). Do not install one component's requirements into the other environment. The Pi monitor keeps its own bundled YOLOv5 under `pi-monitor/yolov5`; it is not the online YOLOv5 copy used by `ai-service`.
+The two local services have separate Python environments: `ai-service/.venv312` is for uploaded image/video analysis (Python 3.12 and PyTorch 2.5.1); `pi-monitor/.venv` is for live monitoring and streaming (Raspberry Pi OS Python and the versions in `pi-monitor/requirements-pi.txt`, including PyTorch 2.14.1 for CPU inference and system Picamera2/Hailo packages). Do not install one component's requirements into the other environment. The Pi monitor keeps its own bundled YOLOv5 under `pi-monitor/yolov5`; it is not the online YOLOv5 copy used by `ai-service`.
 
 Model files are not in Git. The Pi monitor needs `pi-monitor/models/NanoDetector_YOLOv5m_v1.pt` for CPU inference and to read class names; Hailo mode additionally needs `pi-monitor/models/NanoDetector_YOLOv5m_v1.hef`, built for the specific Hailo device. The HEF model is not included in the ZIP and requires a compatible Hailo AI HAT+.
 
@@ -87,20 +87,20 @@ Replace the example origin with the exact HTTPS origin in the browser address ba
 
 ## Interactive demo features
 
-The Overview page is a static product preview with fictional wildlife examples. The high-risk indicator and virtual warning state represent the sample camera's 7:30 PM deer detection. System status is available in its own sidebar tab. There is no interactive wildlife simulator in this version. The overview preview does not control a real warning light or display the connected camera; use **AI analysis** for the browser camera preview and still capture.
+The Overview page includes the live annotated stream from the running Raspberry Pi monitor. Click **Connect Pi camera** to request local loopback access. Open the hosted app on the Pi itself; the feed URL is loopback-only and is not reachable from other computers. When the monitor is stopped, the feed reports that the camera is disconnected.
 
-The camera preview is a static presentation mock showing three fictional animals at 7:30 PM with example confidence and risk labels. It is not a live camera feed or GPS display. Dashboard analytics use the selected sample or Supabase records.
+Sample animal-risk cards are illustrative. Only the Raspberry Pi monitor provides a camera feed; the browser does not open a separate camera.
 
-The recent detections table and detection history remain available for reviewing records. The camera snapshot examples are illustrative and are not stored in Supabase.
+Detection history reads authenticated records from Supabase. The Pi uploads one record when an animal track is confirmed and another when it crosses the configured road zone; both appear in history after the device uploader sends them.
 
-The System status tab reports the configured database connection, local image-analysis path, and last successful data refresh. Browser camera access is available in AI Analysis when the device and browser support it. In demo mode, the database status explicitly says it is displaying demo records.
+The System status tab reports the configured database connection, local image-analysis path, and last successful data refresh. In demo mode, the database status explicitly says it is displaying demo records.
 
 In Detection history, **Export CSV** downloads every record matching the current search and filters (not only the visible page). In database mode, matching records are loaded from Supabase in pages before export. Demo records can also be exported.
 
 ## Shared database setup (Supabase)
 
 1. One teammate creates a Supabase project and invites the rest of the group through the Supabase project access controls.
-2. In the Supabase SQL Editor, run the migrations in timestamp order: [`202610180001_create_detections.sql`](supabase/migrations/202610180001_create_detections.sql), [`202611060001_require_authenticated_detections.sql`](supabase/migrations/202611060001_require_authenticated_detections.sql), [`202611170001_add_crossing_ingest.sql`](supabase/migrations/202611170001_add_crossing_ingest.sql), and [`202611180001_add_detection_images.sql`](supabase/migrations/202611180001_add_detection_images.sql). The first two set up the dashboard table and signed-in reads; the last two are needed only for Pi monitor uploads and authenticated snapshot reads. Browser writes remain disabled.
+2. In the Supabase SQL Editor, run the migrations in timestamp order: [`202610180001_create_detections.sql`](supabase/migrations/202610180001_create_detections.sql), [`202611060001_require_authenticated_detections.sql`](supabase/migrations/202611060001_require_authenticated_detections.sql), [`202611170001_add_crossing_ingest.sql`](supabase/migrations/202611170001_add_crossing_ingest.sql), [`202611180001_add_detection_images.sql`](supabase/migrations/202611180001_add_detection_images.sql), and [`202611190001_allow_pi_track_detections.sql`](supabase/migrations/202611190001_allow_pi_track_detections.sql). The first two set up the dashboard table and signed-in reads; the last three support Pi monitor uploads, track detections, and authenticated snapshot reads. Browser writes remain disabled.
 3. In **Project Settings → API**, copy the project URL and the public anon/publishable key.
 4. Copy `.env.example` to `.env.local` and fill in the two values:
 
@@ -125,7 +125,7 @@ Amplify Hosting serves the Vite frontend from the group's GitHub repository. The
 4. After Amplify creates the HTTPS domain, add it to Supabase **Authentication → URL Configuration** as the Site URL and an allowed redirect URL. Use **Authentication → Users** to invite the team.
 5. Share the Amplify app with teammates who need deploy access. GitHub branches can provide separate preview deployments.
 
-Amplify hosts the browser dashboard only. The manual AI Analysis service and optional Pi monitor run locally on their respective devices. To allow the hosted page to call the manual service, set `WILDLIFE_ALLOWED_ORIGINS` to the exact Amplify HTTPS origin. The Pi monitor uploads crossing records through the token-checked database function after its migrations are applied.
+Amplify hosts the browser dashboard only. The AI Analysis service and Pi monitor run locally on their respective devices. To allow the hosted page to call the manual service, set `WILDLIFE_ALLOWED_ORIGINS` to the exact Amplify HTTPS origin. The Pi monitor uploads confirmed detections and crossings through the token-checked database function after its migrations are applied.
 
 Amplify charges for usage outside the applicable free tier (including build minutes, stored assets, and data transfer). Check the account's current Free Tier and billing before leaving the app deployed. The repository's origin is `https://github.com/WarriorCats806/CSE4316-Wildwatch.git`.
 
@@ -137,7 +137,8 @@ Amplify charges for usage outside the applicable free tier (including build minu
 - `src/ui/Login.tsx` — team sign-in screen
 - `src/simulator.ts` — risk and scenario domain helpers retained for future integration
 - `src/export.ts` — filtered CSV report formatting and download
-- `src/ui/DemoFeatures.tsx` — static product preview, virtual light, camera mock, and analytics
+- `src/ui/DemoFeatures.tsx` — Pi camera panel, sample risk cards, virtual light, and analytics
+- `src/ui/PiCameraFeed.tsx` — loopback stream connection from the Pi's active monitor
 - `src/ui/AIAnalysis.tsx` — local image upload and NanoDetector results view
 - `ai-service/app.py` — model adapter and local Python inference API
 - `pi-monitor/` — camera/video monitoring pipeline, tracker, crossing queue, Hailo adapter, and device uploader

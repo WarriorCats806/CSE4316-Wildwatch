@@ -1,6 +1,7 @@
 import { Camera, Lightbulb, Shield, Sparkles } from 'lucide-react';
 import type { Detection } from '../types';
 import type { CrossingRisk } from '../simulator';
+import PiCameraFeed from './PiCameraFeed';
 
 type Props = {
   records: Detection[];
@@ -15,8 +16,8 @@ export default function DemoFeatures(props: Props) {
 
     <div className="demo-top-grid">
       <section className="panel crossing-overview-panel">
-        <div className="demo-panel-title"><div className="panel-title-icon"><Camera size={16} /></div><div><h3>Monitored crossing</h3><p>Camera 01 · North Road</p></div><span className="sim-mini-tag">PREVIEW</span></div>
-        <div className="crossing-overview"><div><span>CAMERA FEED</span><b>Preview only</b></div><div><span>SAMPLE CAPTURE</span><b>7:30 PM</b></div><div><span>MONITORED ZONE</span><b>North approach</b></div></div>
+        <div className="demo-panel-title"><div className="panel-title-icon"><Camera size={16} /></div><div><h3>Raspberry Pi monitor</h3><p>Live annotated camera feed</p></div><span className="sim-mini-tag">LOCAL DEVICE</span></div>
+        <PiCameraFeed />
       </section>
 
       <div className="demo-side-stack">
@@ -37,43 +38,14 @@ export default function DemoFeatures(props: Props) {
     </div>
 
     <div className="demo-map-analytics-grid">
-      <section className="panel map-panel"><div className="demo-panel-title"><div className="panel-title-icon"><Camera size={16} /></div><div><h3>Camera preview</h3><p>Illustrative snapshot · fictional sample detections</p></div><span className="sim-mini-tag">MOCK PREVIEW</span></div>
-        <RoadwayMap />
-      </section>
       <div className="analytics-stack">
         <section className="panel analytics-panel"><div className="analytics-heading"><div><h3>Detection analytics</h3><p>Sample record activity by date and animal type</p></div><span className="sim-mini-tag">PREVIEW</span></div>
           <Analytics records={props.records} />
         </section>
       </div>
     </div>
-    <div className="simulation-footnote"><Sparkles size={13} />Sample animals, risk levels, and camera image are fictional product-preview content, not real detections.</div>
+    <div className="simulation-footnote"><Sparkles size={13} />Sample animal-risk levels are fictional product-preview content; live video comes only from the Raspberry Pi monitor.</div>
   </section>;
-}
-
-function RoadwayMap() {
-  const examples = [
-    { animal: 'Deer', detail: '94% · HIGH RISK', x: 265, y: 184, color: '#c45d4c' },
-    { animal: 'Coyote', detail: '87% · MEDIUM', x: 390, y: 205, color: '#d09a49' },
-    { animal: 'Raccoon', detail: '81% · LOW RISK', x: 480, y: 176, color: '#5e8b67' },
-  ];
-  return <div className="roadway-map camera-view"><svg viewBox="0 0 700 260" role="img" aria-label="Illustrative camera preview with three fictional wildlife detections at 7:30 PM">
-      <defs><linearGradient id="camera-sky" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#dce8dc" /><stop offset="1" stopColor="#edf1e8" /></linearGradient></defs>
-      <rect width="700" height="260" fill="url(#camera-sky)" />
-      <path d="M0 115 Q90 92 170 108 Q270 84 365 108 Q470 88 570 106 Q640 92 700 111 V150 H0Z" fill="#9bad91" />
-      <path d="M0 142 L700 142 L700 260 L0 260Z" fill="#819078" />
-      <path d="M255 142 L445 142 L590 260 L110 260Z" fill="#505853" />
-      <path d="M344 146 L356 146 L361 165 L339 165Z M335 183 L365 183 L372 211 L328 211Z M320 229 L380 229 L392 260 L308 260Z" fill="#e6e3ce" opacity=".9" />
-      <path d="M250 142 L110 260 M450 142 L590 260" stroke="#e4e4d4" strokeWidth="3" />
-      <path d="M12 24h20v-12h20v12h12 M688 24h-20v-12h-20v12h-12 M12 236h20v12h20v-12h12 M688 236h-20v12h-20v-12h-12" fill="none" stroke="#ffffff" strokeWidth="2" opacity=".9" />
-      <text x="350" y="22" textAnchor="middle" className="camera-overlay">CAMERA 01 · NORTH ROAD CROSSING</text>
-      {examples.map((example) => <g key={example.animal} aria-label={`${example.animal}, ${example.detail}`}>
-        <circle cx={example.x} cy={example.y} r="15" fill={example.color} opacity=".22" /><circle cx={example.x} cy={example.y} r="8" fill={example.color} stroke="white" strokeWidth="2" />
-        <rect x={example.x - 48} y={example.y - 31} width="96" height="15" rx="3" fill="#26322d" opacity=".9" />
-        <text x={example.x} y={example.y - 21} textAnchor="middle" className="camera-animal-label">{example.animal} · {example.detail}</text>
-      </g>)}
-    </svg><div className="camera-timestamp">SAMPLE · 7:30 PM</div>
-      <div className="map-legend"><span><i className="legend-risk-high" />High risk</span><span><i className="legend-risk-medium" />Medium</span><span><i className="legend-risk-low" />Low</span><small>3 fictional detections · illustrative only</small></div>
-    </div>;
 }
 
 function Analytics({ records }: { records: Detection[] }) {
