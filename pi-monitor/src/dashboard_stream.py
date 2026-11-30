@@ -130,4 +130,3 @@ class LiveCameraStream:
                 pass
 
         return Handler
-

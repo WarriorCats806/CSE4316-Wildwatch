@@ -56,4 +56,3 @@ export default function PiCameraFeed() {
     </div>
   </div>;
 }
-
