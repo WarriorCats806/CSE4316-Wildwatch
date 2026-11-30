@@ -1,0 +1,35 @@
+# Wildlife-crossing prototype - Raspberry Pi 5 environment
+# (Raspberry Pi OS / Debian 13 trixie, aarch64, system Python 3.13), recorded 2026-11-16.
+#
+# Same versions as requirements.txt (the Windows PC environment) except:
+# * numpy: not installed here. The venv is created with --system-site-packages and uses the
+#   system numpy that Picamera2 (apt package python3-picamera2) was built against.
+# torch/torchvision come from the PyTorch CPU index: the plain PyPI aarch64 builds pull in
+# several GB of NVIDIA CUDA libraries the Pi cannot use.
+#
+# Setup on the Pi, from the project folder:
+#   python3 -m venv --system-site-packages .venv
+#   .venv/bin/python -m pip install -r requirements-pi.txt
+
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+# Used directly by src/ and tests/
+opencv-python==5.0.0.93
+scipy==1.17.1
+torch==2.14.1+cpu
+
+# Needed by the bundled yolov5/ code that loads NanoDetector
+torchvision==0.29.1+cpu
+ultralytics==8.4.177
+ultralytics-thop==2.2.2
+pillow==12.3.0
+PyYAML==6.0.3
+requests==2.34.2
+psutil==7.2.2
+matplotlib==3.11.2
+pandas==3.0.6
+seaborn==0.13.2
+packaging==26.3
+tqdm==4.70.1
+# Bundled YOLOv5 v7.0 still imports pkg_resources, removed in setuptools 82.
+setuptools<82

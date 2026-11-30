@@ -1,0 +1,8 @@
+{
+  "description": "Draft zones for videos/input/simulated_wildlife_road3.mp4. Coordinates are fractions of frame width (x) and height (y), origin top-left. The camera in this clip moves, so these fixed zones only approximate the road; review them with the zone preview before use.",
+  "location_label": "Simulated wildlife road 3 (recorded video)",
+  "zones": {
+    "road": [[0.0, 0.47], [1.0, 0.37], [1.0, 1.0], [0.0, 1.0]],
+    "warning_zone": [[0.0, 0.42], [1.0, 0.32], [1.0, 1.0], [0.0, 1.0]]
+  }
+}

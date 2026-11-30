@@ -1,0 +1,50 @@
+{
+  "description": "TEMPORARY zones for the Raspberry Pi camera, for indoor demos (updated 2026-11-27). Traced from a photo of a two-lane road (1170x780, grass on both sides, double yellow centre line): the road is the area between the outer sides of the two white edge lines, and the warning zone adds a verge strip of about 4 % of the frame height beyond each edge. They match only when that photo fills the camera picture edge to edge. Replace with real zones once the camera is mounted at the road. Coordinates are fractions of frame width (x) and height (y), origin top-left.",
+  "location_label": "Indoor demo (temporary zones)",
+  "zones": {
+    "road": [
+      [
+        0.0,
+        0.604
+      ],
+      [
+        1.0,
+        0.36
+      ],
+      [
+        1.0,
+        0.508
+      ],
+      [
+        0.335,
+        1.0
+      ],
+      [
+        0.0,
+        1.0
+      ]
+    ],
+    "warning_zone": [
+      [
+        0.0,
+        0.564
+      ],
+      [
+        1.0,
+        0.32
+      ],
+      [
+        1.0,
+        0.558
+      ],
+      [
+        0.385,
+        1.0
+      ],
+      [
+        0.0,
+        1.0
+      ]
+    ]
+  }
+}

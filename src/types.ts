@@ -9,7 +9,32 @@ export type Detection = {
   image_url: string | null;
   notes: string | null;
   status: string | null;
+  event_type?: string | null;
+  track_id?: number | null;
+  run_id?: string | null;
+  device_id?: string | null;
+  source_live?: boolean | null;
+  warning_lead_s?: number | null;
 };
+
+export function warningLeadText(record: Detection): string | null {
+  if (record.event_type !== 'crossing') return null;
+  if (record.warning_lead_s === null || record.warning_lead_s === undefined) {
+    return record.warning_triggered ? 'Warned · lead time not recorded' : 'No warning before the crossing';
+  }
+  return `${Number(record.warning_lead_s).toFixed(1)} s before the crossing`;
+}
+
+export function latestDeviceRecord(records: Detection[]): Detection | null {
+  return records
+    .filter((record) => Boolean(record.device_id))
+    .reduce<Detection | null>((newest, record) => !newest || Date.parse(record.detected_at) > Date.parse(newest.detected_at) ? record : newest, null);
+}
+
+export function imageDataUrl(row: { image_base64?: string | null; mime_type?: string | null } | undefined | null): string | null {
+  if (!row?.image_base64 || row.mime_type !== 'image/jpeg' || !/^[A-Za-z0-9+/]+={0,2}$/.test(row.image_base64)) return null;
+  return `data:image/jpeg;base64,${row.image_base64}`;
+}
 
 export type DetectionFilters = {
   search: string;

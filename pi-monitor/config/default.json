@@ -1,0 +1,26 @@
+{
+  "description": "Shared defaults for the wildlife-crossing monitor. Per-video files in this folder add zones and may override any value.",
+  "location_label": "Unconfigured location",
+  "target_classes": [
+    "deer", "unknown cervid",
+    "coyote", "fox", "unknown canid",
+    "bobcat", "mountain lion", "unknown cat",
+    "rabbit", "lagomorph",
+    "domestic dog", "turkey"
+  ],
+  "detection": {
+    "confidence": 0.25,
+    "iou": 0.45,
+    "image_size": 640
+  },
+  "tracker": {
+    "iou_threshold": 0.3,
+    "max_missed_frames": 15,
+    "min_hits": 3,
+    "class_aware": true
+  },
+  "warning": {
+    "cooldown_seconds": 3.0,
+    "hold_seconds": 1.0
+  }
+}

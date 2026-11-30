@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, BellRing, BrainCircuit, CalendarDays, Check, ChevronDown, CircleHelp, Clock3, Compass, Database, Download, Eye, Filter, Leaf, ListFilter, LogOut, MapPin, Menu, MoreHorizontal, Search, ShieldCheck, SlidersHorizontal, X, RefreshCw } from 'lucide-react';
 import { readAuthSession, restoreAuthSession, signOut, type AuthSession } from '../auth';
-import { DATA_MODE_LABEL, isDemoMode, loadAllDetections, loadDetection, loadDetections, loadSummary } from '../backend';
+import { DATA_MODE_LABEL, isDemoMode, loadAllDetections, loadDetection, loadDetectionImage, loadDetections, loadSummary } from '../backend';
 import { downloadDetectionsCsv } from '../export';
 import DemoFeatures from './DemoFeatures';
 import SystemStatus from './SystemStatus';
 import AIAnalysis from './AIAnalysis';
 import Login from './Login';
 import type { SimulatedDetection } from '../simulator';
-import { EMPTY_FILTERS, type Detection, type DetectionFilters } from '../types';
+import { EMPTY_FILTERS, latestDeviceRecord, warningLeadText, type Detection, type DetectionFilters } from '../types';
 
 type View = 'overview' | 'history' | 'status' | 'ai';
 const PAGE_SIZE = 7;
+const AUTO_REFRESH_MS = 15_000;
 const NA = 'Not available';
 const localTime = (date: string | null) => date ? new Date(date).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : NA;
 const shortTime = (date: string) => new Date(date).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -50,18 +51,26 @@ function App() {
     return () => window.clearInterval(timer);
   }, [authSession?.refresh_token]);
 
-  const refresh = useCallback(async () => {
-    if (!isDemoMode && !authSession) { setLoading(false); return; }
-    setLoading(true); setError('');
+  const refresh = useCallback(async (quiet = false) => {
+    if (!isDemoMode && !authSession) { if (!quiet) setLoading(false); return; }
+    if (!quiet) { setLoading(true); setError(''); }
     try {
       const [result, all] = await Promise.all([loadDetections(filters, page, PAGE_SIZE), loadSummary()]);
       setRecords(result.rows); setTotal(result.total); setSummary(all);
       setLastRefresh(new Date().toISOString());
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Something went wrong while loading detections.'); }
-    finally { setLoading(false); }
+    } catch (reason) { if (!quiet) setError(reason instanceof Error ? reason.message : 'Something went wrong while loading detections.'); }
+    finally { if (!quiet) setLoading(false); }
   }, [filters, page, authSession]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    if (isDemoMode || !authSession) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refresh(true);
+    }, AUTO_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [authSession?.refresh_token, refresh]);
+  const latestDevice = useMemo(() => latestDeviceRecord(summary), [summary]);
   const species = useMemo(() => [...new Set(summary.map((item) => item.animal_class).filter((item): item is string => Boolean(item)))].sort(), [summary]);
   const todayCount = summary.filter((item) => new Date(item.detected_at).toDateString() === new Date().toDateString()).length;
   const warningCount = summary.filter((item) => item.warning_triggered === true).length;
@@ -71,7 +80,10 @@ function App() {
   const showDetails = async (row: Detection | SimulatedDetection) => {
     setSelected(row); setDetailLoading(true);
     if ('simulation' in row) { setDetailLoading(false); return; }
-    try { setSelected(await loadDetection(row.id)); }
+    try {
+      const [record, image] = await Promise.all([loadDetection(row.id), loadDetectionImage(row.id).catch(() => null)]);
+      setSelected(record ? { ...record, image_url: image ?? record.image_url } : null);
+    }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not load this detection.'); }
     finally { setDetailLoading(false); }
   };
@@ -133,7 +145,7 @@ function App() {
         </> : view === 'status' ? <>
           <div className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line" />SYSTEM</div><h1>System status</h1><p>Review database connectivity and the current preview pipeline state.</p></div><button className="button button-secondary" onClick={() => void refresh()}><RefreshCw size={15} />Refresh status</button></div>
           {error && <ErrorBanner message={error} onRetry={() => void refresh()} />}
-          <SystemStatus databaseLoading={loading} databaseError={Boolean(error)} demoMode={isDemoMode} lastRefresh={lastRefresh} />
+          <SystemStatus databaseLoading={loading} databaseError={Boolean(error)} demoMode={isDemoMode} lastRefresh={lastRefresh} latestDevice={latestDevice} />
           <footer className="page-footer"><span><i className={`footer-status ${isDemoMode ? 'is-demo' : ''}`} />{isDemoMode ? 'Demo mode · sample records only' : 'Supabase connection status'}</span><span>WildWatch <i>·</i> System status</span></footer>
         </> : <AIAnalysis />}
       </div>
@@ -163,7 +175,7 @@ function DetectionDetailModal({ detection, loading, demoMode, onClose }: { detec
     <div className="detail-header"><div><div className="eyebrow"><span className="eyebrow-line" />{simulated ? 'SIMULATED DEMO RECORD' : 'DETECTION RECORD'}</div><h2 id="detail-title">{detection.animal_class ?? NA}</h2><span className="detail-id">{detection.id}</span></div><button className="icon-button" aria-label="Close details" onClick={onClose}><X size={18} /></button></div>
     {loading ? <div className="detail-loading"><span className="spinner" />Loading record…</div> : <>
       <div className="detail-image">{detection.image_url ? <img src={detection.image_url} alt="Detection reference" /> : <div><div className="image-placeholder-icon"><Eye size={21} /></div><strong>{simulated ? 'Simulated image placeholder' : 'Image not attached'}</strong><span>Visual reference is not available.</span></div>}<span className="image-tag">{detection.image_url ? 'RECORD IMAGE' : 'NO MEDIA'}</span></div>
-      <div className="detail-fields"><DetailField label="Detected at" value={localTime(detection.detected_at)} icon={<Clock3 size={15} />} /><DetailField label="Classification" value={detection.animal_class ?? NA} icon={<Leaf size={15} />} /><DetailField label="Confidence" value={confidence(detection.confidence)} icon={<Activity size={15} />} /><DetailField label="Location / zone" value={detection.location_label ?? NA} icon={<MapPin size={15} />} /><DetailField label="Warning status" value={warningStatus} icon={<ShieldCheck size={15} />} /><DetailField label="Warning time" value={localTime(detection.warning_triggered_at)} icon={<BellRing size={15} />} /><DetailField label="Review status" value={detection.status ?? NA} icon={<Check size={15} />} />{simulated && <><DetailField label="Crossing risk" value={`${detection.simulation.risk.toUpperCase()} · simulated`} icon={<AlertTriangle size={15} />} /><DetailField label="Distance to road" value={`${detection.simulation.distanceToRoadM} m`} icon={<MapPin size={15} />} /><DetailField label="Movement" value={detection.simulation.movingTowardRoad ? 'Toward the road' : 'Not approaching'} icon={<Activity size={15} />} /></>}</div>
+      <div className="detail-fields"><DetailField label="Detected at" value={localTime(detection.detected_at)} icon={<Clock3 size={15} />} /><DetailField label="Classification" value={detection.animal_class ?? NA} icon={<Leaf size={15} />} /><DetailField label="Confidence" value={confidence(detection.confidence)} icon={<Activity size={15} />} /><DetailField label="Location / zone" value={detection.location_label ?? NA} icon={<MapPin size={15} />} /><DetailField label="Warning status" value={warningStatus} icon={<ShieldCheck size={15} />} /><DetailField label="Warning time" value={localTime(detection.warning_triggered_at)} icon={<BellRing size={15} />} /><DetailField label="Review status" value={detection.status ?? NA} icon={<Check size={15} />} />{!simulated && detection.event_type === 'crossing' && <><DetailField label="Warning lead time" value={warningLeadText(detection) ?? NA} icon={<BellRing size={15} />} /><DetailField label="Device" value={detection.device_id ?? NA} icon={<Database size={15} />} /><DetailField label="Track" value={detection.track_id === null || detection.track_id === undefined ? NA : `#${detection.track_id}`} icon={<Compass size={15} />} /><DetailField label="Source" value={detection.source_live === null || detection.source_live === undefined ? NA : detection.source_live ? 'Camera' : 'Recorded video'} icon={<Eye size={15} />} /></>}{simulated && <><DetailField label="Crossing risk" value={`${detection.simulation.risk.toUpperCase()} · simulated`} icon={<AlertTriangle size={15} />} /><DetailField label="Distance to road" value={`${detection.simulation.distanceToRoadM} m`} icon={<MapPin size={15} />} /><DetailField label="Movement" value={detection.simulation.movingTowardRoad ? 'Toward the road' : 'Not approaching'} icon={<Activity size={15} />} /></>}</div>
       <div className="detail-notes"><b>Notes</b><p>{detection.notes ?? NA}</p></div>
     </>}
     <div className="detail-footer"><span><i className={`footer-status ${simulated || demoMode ? 'is-demo' : ''}`} />{simulated ? 'Simulation only · not in database' : demoMode ? 'Sample record' : 'Database record'}</span><button className="button button-secondary" onClick={onClose}>Close</button></div>

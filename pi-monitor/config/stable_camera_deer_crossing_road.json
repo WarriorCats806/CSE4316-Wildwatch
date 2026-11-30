@@ -1,0 +1,16 @@
+{
+  "description": "Zones for videos/input/stable_camera_deer_crossing_road.mp4 (fixed camera, staged scene: cut-out deer moved across a still road photo). Approved by the project owner on 2026-11-12 as previewed in videos/output/zone_preview_20261112T181712Z. Coordinates are fractions of frame width (x) and height (y), origin top-left. Road follows the white edge lines read from frame 0; the warning zone adds a verge strip of about 3 % of frame height outside each edge.",
+  "location_label": "Stable camera deer crossing (staged test video)",
+  "zones": {
+    "road": [
+      [0.0, 0.633], [0.15, 0.601], [0.30, 0.575], [0.42, 0.558], [0.55, 0.552], [0.60, 0.554],
+      [0.59, 0.565], [0.62, 0.578], [0.70, 0.598], [0.80, 0.617], [0.90, 0.635], [1.0, 0.656],
+      [1.0, 1.0], [0.0, 1.0]
+    ],
+    "warning_zone": [
+      [0.0, 0.600], [0.15, 0.570], [0.30, 0.547], [0.42, 0.533], [0.55, 0.527], [0.64, 0.530],
+      [0.66, 0.545], [0.74, 0.570], [0.84, 0.590], [0.94, 0.608], [1.0, 0.620],
+      [1.0, 1.0], [0.0, 1.0]
+    ]
+  }
+}

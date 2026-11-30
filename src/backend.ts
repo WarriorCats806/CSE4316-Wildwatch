@@ -1,7 +1,7 @@
 import type { Detection, DetectionFilters } from './types';
 import { getAccessToken } from './auth';
 import { DEMO_DETECTIONS } from './data';
-import { filterDetections, isValidDetection } from './types';
+import { filterDetections, imageDataUrl, isValidDetection } from './types';
 
 const projectUrl = import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, '');
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -68,6 +68,19 @@ export async function loadSummary(): Promise<Detection[]> {
   if (isDemoMode) return DEMO_DETECTIONS;
   const params = new URLSearchParams({ select: '*', order: 'detected_at.desc', limit: '1000' });
   return (await readRows(params)).rows;
+}
+
+export async function loadDetectionImage(id: string): Promise<string | null> {
+  if (isDemoMode) return null;
+  const accessToken = getAccessToken();
+  if (!accessToken) return null;
+  const params = new URLSearchParams({ select: 'image_base64,mime_type', detection_id: `eq.${id}`, limit: '1' });
+  const response = await fetch(`${projectUrl}/rest/v1/detection_images?${params.toString()}`, {
+    headers: { apikey: anonKey!, Authorization: `Bearer ${accessToken}` },
+  });
+  if (!response.ok) return null;
+  const rows = await response.json() as Array<{ image_base64?: string | null; mime_type?: string | null }>;
+  return imageDataUrl(rows[0]);
 }
 
 export async function loadDetection(id: string): Promise<Detection | null> {
